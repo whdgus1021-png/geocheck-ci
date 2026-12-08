@@ -1,6 +1,6 @@
 import unittest
 
-from support import BASE, LLMS_OK, SITEMAP_OK, good_site, page_html
+from support import BASE, LLMS_OK, ROBOTS_OK, SITEMAP_OK, good_site, page_html
 
 from geocheck_ci.audit import audit
 from geocheck_ci.checks.llms import parse_llms
@@ -94,6 +94,53 @@ class DiscoveryCheckTest(unittest.TestCase):
         report = audit(BASE + "/blog/", fetcher=site)
         self.assertIn(BASE + "/blog/llms.txt", site.requests)
         self.assertEqual(report.category_score("discovery"), 100)
+
+    def test_subpath_page_follows_sitemap_declared_in_robots(self):
+        """A page two levels down finds the sitemap its sub-site declares in robots.txt."""
+        html = page_html(canonical=BASE + "/blog/post/")
+        sitemap = SITEMAP_OK.replace(BASE + "/</loc>", BASE + "/blog/post/</loc>")
+        robots = ROBOTS_OK + "\nSitemap: " + BASE + "/blog/sitemap.xml\n"
+        site = good_site(**{
+            BASE + "/blog/post/": dict(body=html),
+            BASE + "/robots.txt": dict(body=robots, content_type="text/plain"),
+            BASE + "/blog/sitemap.xml": dict(body=sitemap, content_type="application/xml"),
+        })
+        report = audit(BASE + "/blog/post/", fetcher=site)
+        self.assertIn(BASE + "/blog/sitemap.xml", site.requests)
+        finding = next(f for f in report.findings if f.id == "sitemap.covers_page")
+        self.assertEqual(finding.status, PASS)
+        self.assertEqual(finding.points, finding.max_points)
+
+    def test_subpath_page_reads_the_subsite_own_robots(self):
+        """The sub-site's robots.txt counts too, even when the origin declares nothing for it."""
+        html = page_html(canonical=BASE + "/blog/post/")
+        sitemap = SITEMAP_OK.replace(BASE + "/</loc>", BASE + "/blog/post/</loc>")
+        site = good_site(**{
+            BASE + "/blog/post/": dict(body=html),
+            BASE + "/blog/robots.txt": dict(body="User-agent: *\nAllow: /\n\nSitemap: "
+                                              + BASE + "/blog/sitemap.xml\n",
+                                            content_type="text/plain"),
+            BASE + "/blog/sitemap.xml": dict(body=sitemap, content_type="application/xml"),
+        })
+        report = audit(BASE + "/blog/post/", fetcher=site)
+        self.assertIn(BASE + "/blog/sitemap.xml", site.requests)
+        finding = next(f for f in report.findings if f.id == "sitemap.covers_page")
+        self.assertEqual(finding.status, PASS)
+
+    def test_sitemap_for_another_subtree_is_not_used(self):
+        """A Sitemap: line that covers a different sub-site is ignored."""
+        html = page_html(canonical=BASE + "/blog/post/")
+        robots = ROBOTS_OK + "\nSitemap: " + BASE + "/shop/sitemap.xml\n"
+        site = good_site(**{
+            BASE + "/blog/post/": dict(body=html),
+            BASE + "/robots.txt": dict(body=robots, content_type="text/plain"),
+            BASE + "/shop/sitemap.xml": dict(body=SITEMAP_OK, content_type="application/xml"),
+        })
+        report = audit(BASE + "/blog/post/", fetcher=site)
+        self.assertNotIn(BASE + "/shop/sitemap.xml", site.requests)
+        self.assertIn(BASE + "/sitemap.xml", site.requests)
+        finding = next(f for f in report.findings if f.id == "sitemap.covers_page")
+        self.assertEqual(finding.status, WARN)
 
 
 if __name__ == "__main__":

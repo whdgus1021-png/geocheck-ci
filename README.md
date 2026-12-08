@@ -3,7 +3,7 @@
 [![test](https://github.com/whdgus1021-png/geocheck-ci/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/whdgus1021-png/geocheck-ci/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-1f7a55.svg)](LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-1f7a55.svg)](pyproject.toml)
-[![checks](https://img.shields.io/badge/checks-20%20in%205%20areas-1f7a55.svg)](#what-it-checks)
+[![checks](https://img.shields.io/badge/checks-23%20in%205%20areas-1f7a55.svg)](#what-it-checks)
 [![landing](https://img.shields.io/badge/live%20page-whdgus1021--png.github.io%2Fgeocheck--ci-1f7a55.svg)](https://whdgus1021-png.github.io/geocheck-ci/)
 
 **AI-search readiness as a test you can run in CI.**
@@ -15,7 +15,7 @@ of 100, and fails the build when the score regresses.
 
 - **30-second start** — [`pipx run` one line](#quickstart), or [four lines in a workflow](#use-in-ci).
 - **Honest scoring** — a check that could not be observed is removed from the denominator, never counted as a pass.
-- **Free and MIT** — 20 checks, four report formats, GitHub Action with annotations. Pro and Team add the parts a team needs after the first URL.
+- **Free and MIT** — 23 checks, four report formats, GitHub Action with annotations. Pro and Team add the parts a team needs after the first URL.
 - **The same audit, three ways** — [CLI](#quickstart) · [GitHub Action](#use-in-ci) · [browser page](https://whdgus1021-png.github.io/geo-check/)
 
 ## Quickstart
@@ -35,7 +35,7 @@ pipx run --spec git+https://github.com/whdgus1021-png/geocheck-ci geocheck-ci au
  Page metadata            ####################....  83
  Content extractability   ##################......  75
  --------------------------------------------------------------------------
- 19 pass   3 warn   0 fail   0 skip
+ 20 pass   3 warn   0 fail   0 skip
 
  what to fix, in order
   [WARN] Meta description is 281 characters
@@ -48,7 +48,7 @@ pipx run --spec git+https://github.com/whdgus1021-png/geocheck-ci geocheck-ci au
 
 ## What it checks
 
-Twenty checks in five weighted areas. Each returns `pass`, `warn`, `fail` or `skip`, with a
+Twenty-three checks in five weighted areas. Each returns `pass`, `warn`, `fail` or `skip`, with a
 specific fix line, not a generic "improve your SEO".
 
 | Area | Weight | What it inspects |
@@ -150,8 +150,9 @@ geocheck-ci compare baseline.json current.json --max-drop 0 --fail-on-new major
 ## Sites under a subpath
 
 `/blog/`, `/docs/` and GitHub Pages project sites keep their own `llms.txt` and `sitemap.xml`. The
-audit looks in the page directory first and falls back to the origin root, and says which one it
-scored.
+audit looks in the page directory first, then at every `Sitemap:` URL that `robots.txt` declares for
+that path, and only then falls back to the origin root — so a `/hub/p/page/` is scored against the
+hub's own sitemap instead of the root site's. The report says which scope it used.
 
 ## Options
 

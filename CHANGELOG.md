@@ -2,12 +2,24 @@
 
 All notable changes to this project. Format follows Keep a Changelog; versions follow SemVer.
 
+## Unreleased
+
+### Fixed
+- `_discover()` reads `Sitemap:` URLs from `robots.txt` (origin and the sub-site's own) before
+  falling back to the origin root. A page under a subpath — `/coupang-pick-hub/p/<id>/` — is now
+  scored against its own site's sitemap instead of the root site's, which reported it as missing
+  from a 6-URL sitemap that never covered it (2 points lost, 98/100).
+
+### Changed
+- Check count in the README badge and body is 23 (22 scored checks plus the informational
+  training-agent row), matching what `audit` prints and `docs/checks.md` documents.
+
 ## 1.0.0 — 2026-12-08
 
 First public release.
 
 ### Added
-- `geocheck-ci audit URL` with 20 checks in five areas: AI crawler access (25), discovery files (20),
+- `geocheck-ci audit URL` with 23 checks in five areas: AI crawler access (25), discovery files (20),
   structured data (25), page metadata (18), content extractability (12).
 - robots.txt parser with longest-match precedence, Allow tie-break, `*`/`$` wildcards, per-agent
   group merging and correct handling of 4xx versus 5xx responses.

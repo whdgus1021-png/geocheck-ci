@@ -54,6 +54,73 @@ def _discover(fetcher, site: str, directory: str, name: str, timeout: float,
     return root, "root"
 
 
+def _robots_sitemaps(response: Optional[Response], site: str) -> List[str]:
+    """Absolute sitemap URLs declared with `Sitemap:` in a robots.txt response."""
+    if response is None or response.status != 200 or not response.text:
+        return []
+    found: List[str] = []
+    for line in response.text.splitlines():
+        line = line.split("#", 1)[0].strip()
+        if ":" not in line:
+            continue
+        key, value = line.split(":", 1)
+        if key.strip().lower() != "sitemap":
+            continue
+        url = value.strip()
+        if not url:
+            continue
+        if url.startswith("//"):
+            url = "https:" + url
+        elif url.startswith("/"):
+            url = site + url
+        elif not url.lower().startswith(("http://", "https://")):
+            continue
+        if url not in found:
+            found.append(url)
+    return found
+
+
+def _sitemap_folder(url: str) -> str:
+    """Directory a sitemap URL lives in, as a path ending in '/'."""
+    path = urllib.parse.urlsplit(url).path or "/"
+    if not path.endswith("/"):
+        path = path.rsplit("/", 1)[0] + "/"
+    return path or "/"
+
+
+def _discover_sitemap(fetcher, site: str, directory: str, robots: Optional[Response],
+                      timeout: float, user_agent: str):
+    """Find the sitemap that governs this page. Returns (response, scope).
+
+    A site under a subpath (/hub/, /hub/p/, a GitHub Pages project site) keeps its
+    sitemap next to its own pages, not at the origin root. Order: the page directory,
+    then every `Sitemap:` URL that robots.txt declares for that subtree, then the
+    origin root. Without the middle step a /hub/p/page/ audit reads the root site's
+    sitemap and reports the page as missing from a file that was never about it.
+    """
+    if directory != "/":
+        candidate = fetcher(site + directory + "sitemap.xml", timeout=timeout, user_agent=user_agent)
+        if candidate.status in (200, 401, 403):
+            return candidate, "page"
+
+        hints = _robots_sitemaps(robots, site)
+        section = "/" + directory.strip("/").split("/")[0] + "/"
+        nested = fetcher(site + section + "robots.txt", timeout=timeout, user_agent=user_agent)
+        for url in _robots_sitemaps(nested, site):
+            if url not in hints:
+                hints.append(url)
+
+        covering = [url for url in hints if _sitemap_folder(url) != "/"
+                    and directory.startswith(_sitemap_folder(url))]
+        covering.sort(key=lambda url: -len(_sitemap_folder(url)))
+        for url in covering:
+            candidate = fetcher(url, timeout=timeout, user_agent=user_agent)
+            if candidate.status in (200, 401, 403):
+                return candidate, "robots"
+
+    return fetcher(site + "/sitemap.xml", timeout=timeout, user_agent=user_agent), "root"
+
+
 class AuditError(RuntimeError):
     """The page itself could not be audited (DNS, TLS, 4xx/5xx)."""
 
@@ -109,7 +176,7 @@ def audit(url: str, *, timeout: float = 20.0, user_agent: str = DEFAULT_USER_AGE
     site = origin(page.url or target)
     directory = _directory(page.url or target)
     robots = fetcher(site + "/robots.txt", timeout=timeout, user_agent=user_agent)
-    sitemap, _ = _discover(fetcher, site, directory, "sitemap.xml", timeout, user_agent)
+    sitemap, _ = _discover_sitemap(fetcher, site, directory, robots, timeout, user_agent)
     llms, llms_scope = _discover(fetcher, site, directory, "llms.txt", timeout, user_agent)
     llms_full, _ = _discover(fetcher, site, directory, "llms-full.txt", timeout, user_agent)
     llms_root = None

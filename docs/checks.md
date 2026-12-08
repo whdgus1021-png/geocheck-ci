@@ -2,6 +2,12 @@
 
 Every check has an id you can grep in the JSON report. Points add to 100 when nothing is skipped.
 
+A normal audit prints **23 checks**: 22 that carry points and one informational row
+(`robots.training_agents`, 0 points) so training-only crawlers are named without being scored.
+Detail rows — `robots.blocked.<agent>`, `robots.content_signals`, `robots.no_sitemap` — appear only
+when they have something to report, and a fetch at the gate (`robots.fetch`, `robots.unavailable`,
+`fetch.status`) replaces the area it stands for.
+
 ## crawler_access — 25 points
 
 `robots.txt` is fetched once, parsed per the 2022 draft grammar and evaluated against the path you
