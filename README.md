@@ -65,13 +65,15 @@ and neither counts as a pass. The report always states what was excluded and why
 ## Install
 
 ```bash
-pipx install geocheck-ci                          # CLI on PATH
-pip install geocheck-ci                           # into the current environment
-git clone https://github.com/whdgus1021-png/geocheck-ci && pip install ./geocheck-ci   # from source
+pipx install git+https://github.com/whdgus1021-png/geocheck-ci          # CLI on PATH
+pip install git+https://github.com/whdgus1021-png/geocheck-ci           # into the current environment
+git clone https://github.com/whdgus1021-png/geocheck-ci && pip install ./geocheck-ci   # from a checkout
+python3 geocheck-ci.pyz audit https://example.com                       # single file, no packaging step
 ```
 
-Python 3.9+. No third-party dependencies, no build step, no telemetry, no API key. The audit is
-plain HTTP requests to the URL you name.
+Python 3.9+. No third-party dependencies, no telemetry, no API key. `geocheck-ci.pyz` in `dist/`
+is the whole tool in one file for machines without pip. The audit is plain HTTP requests to the URL
+you name.
 
 ## Use in CI
 
