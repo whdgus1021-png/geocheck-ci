@@ -1,0 +1,142 @@
+name: "GEOCheck CI"
+description: "Audit AI-search readiness for a URL (robots.txt, llms.txt, JSON-LD, metadata, server-rendered content) and fail the job when the score drops below your gate."
+author: "OpsStack Lab"
+
+branding:
+  icon: "search"
+  color: "gray-dark"
+
+inputs:
+  url:
+    description: "URL to audit."
+    required: true
+  fail-under:
+    description: "Fail the job when the score is below this number (0-100). Leave empty to report without gating."
+    required: false
+    default: "70"
+  fail-on-severity:
+    description: "Also fail when a failure at this severity or worse exists: critical, major, minor. Leave empty to disable."
+    required: false
+    default: "critical"
+  sarif:
+    description: "Write a SARIF file for GitHub code scanning."
+    required: false
+    default: "true"
+  junit:
+    description: "Write a JUnit XML file so the score shows up in the test report."
+    required: false
+    default: "true"
+  timeout:
+    description: "Per-request timeout in seconds."
+    required: false
+    default: "20"
+  retries:
+    description: "Retry the page fetch on 5xx, useful right after a deploy."
+    required: false
+    default: "2"
+  user-agent:
+    description: "Override the crawler user agent."
+    required: false
+    default: ""
+
+outputs:
+  score:
+    description: "Score out of 100."
+    value: ${{ steps.audit.outputs.score }}
+  grade:
+    description: "Letter grade A-F."
+    value: ${{ steps.audit.outputs.grade }}
+  report:
+    description: "Path to the JSON report."
+    value: ${{ steps.audit.outputs.json }}
+  gate:
+    description: "pass or fail."
+    value: ${{ steps.audit.outputs.gate }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.11"
+
+    - name: Install geocheck-ci
+      shell: bash
+      run: python -m pip install --quiet --disable-pip-version-check "${{ github.action_path }}"
+
+    - name: Audit
+      id: audit
+      shell: bash
+      env:
+        TARGET_URL: ${{ inputs.url }}
+        FAIL_UNDER: ${{ inputs.fail-under }}
+        FAIL_ON_SEVERITY: ${{ inputs.fail-on-severity }}
+        TIMEOUT: ${{ inputs.timeout }}
+        RETRIES: ${{ inputs.retries }}
+        USER_AGENT: ${{ inputs.user-agent }}
+        SARIF: ${{ inputs.sarif }}
+        JUNIT: ${{ inputs.junit }}
+        OUT_DIR: ${{ runner.temp }}/geocheck-ci
+      run: |
+        set -u
+        mkdir -p "$OUT_DIR"
+        args=(audit "$TARGET_URL" --json "$OUT_DIR/geocheck.json" --markdown "$OUT_DIR/geocheck.md"
+              --timeout "$TIMEOUT" --retries "$RETRIES" --no-color)
+        [ -n "$FAIL_UNDER" ] && args+=(--fail-under "$FAIL_UNDER")
+        [ -n "$FAIL_ON_SEVERITY" ] && args+=(--fail-on-severity "$FAIL_ON_SEVERITY")
+        [ -n "$USER_AGENT" ] && args+=(--user-agent "$USER_AGENT")
+        [ "$SARIF" = "true" ] && args+=(--sarif "$OUT_DIR/geocheck.sarif")
+        [ "$JUNIT" = "true" ] && args+=(--junit "$OUT_DIR/geocheck-junit.xml")
+
+        set +e
+        geocheck-ci "${args[@]}"
+        code=$?
+        set -e
+
+        score=$(python -c "import json;print(json.load(open('$OUT_DIR/geocheck.json'))['score'])")
+        grade=$(python -c "import json;print(json.load(open('$OUT_DIR/geocheck.json'))['grade'])")
+        echo "score=$score" >> "$GITHUB_OUTPUT"
+        echo "grade=$grade" >> "$GITHUB_OUTPUT"
+        echo "json=$OUT_DIR/geocheck.json" >> "$GITHUB_OUTPUT"
+        if [ "$code" -eq 0 ]; then echo "gate=pass" >> "$GITHUB_OUTPUT"; else echo "gate=fail" >> "$GITHUB_OUTPUT"; fi
+        if [ "$code" -eq 2 ]; then
+          echo "geocheck-ci could not fetch the page (exit 2); the gate has no score to judge." >&2
+          exit 2
+        fi
+        echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+
+    - name: Job summary
+      if: ${{ always() && steps.audit.outputs.json != '' }}
+      shell: bash
+      run: |
+        {
+          echo "### GEOCheck CI — score ${{ steps.audit.outputs.score }}/100 (${{ steps.audit.outputs.grade }})"
+          echo ""
+          cat "${{ runner.temp }}/geocheck-ci/geocheck.md"
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Publish annotations
+      if: ${{ always() && inputs.sarif == 'true' && steps.audit.outputs.json != '' }}
+      shell: bash
+      run: |
+        python - <<'PY'
+        import json, os, pathlib
+        report = pathlib.Path(os.environ["RUNNER_TEMP"]) / "geocheck-ci" / "geocheck.json"
+        if not report.exists():
+            raise SystemExit(0)
+        data = json.loads(report.read_text())
+        for finding in data["findings"]:
+            if finding["status"] not in ("fail", "warn"):
+                continue
+            level = "error" if finding["status"] == "fail" else "warning"
+            message = finding["title"].replace("%", "%25").replace("\n", "%0A").replace("\r", "%0D")
+            print(f"::{level} title=GEOCheck {finding['id']}::{message}")
+        PY
+
+    - name: Enforce the gate
+      if: ${{ always() && steps.audit.outputs.exit_code != '0' }}
+      shell: bash
+      run: |
+        echo "GEOCheck CI gate failed: score ${{ steps.audit.outputs.score }}/100 (exit ${{ steps.audit.outputs.exit_code }})" >&2
+        exit 1

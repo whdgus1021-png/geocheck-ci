@@ -1,0 +1,288 @@
+"""Report writers: Markdown, JUnit XML, SARIF, JSON and the terminal table."""
+
+from __future__ import annotations
+
+import json
+import sys
+import xml.etree.ElementTree as ET
+from typing import Dict, List, TextIO
+
+from .model import (CATEGORIES, CATEGORY_LABELS, FAIL, INFO, PASS, SKIP, WARN, AuditReport,
+                    Finding)
+
+STATUS_MARK = {PASS: "PASS", WARN: "WARN", FAIL: "FAIL", SKIP: "SKIP"}
+
+
+# --------------------------------------------------------------------------
+# terminal
+# --------------------------------------------------------------------------
+def _rule(width: int = 74) -> str:
+    return "-" * width
+
+
+def console(report: AuditReport, out: TextIO = sys.stdout, color: bool = False, width: int = 74) -> None:
+    def paint(text: str, code: str) -> str:
+        return f"\033[{code}m{text}\033[0m" if color else text
+
+    colors = {PASS: "32", WARN: "33", FAIL: "31", SKIP: "90"}
+
+    print("", file=out)
+    print(f" {report.final_url or report.url}", file=out)
+    print(f" {_rule(width)}", file=out)
+    print(f" score  {paint(str(report.score).rjust(3), '1')} / 100   grade {report.grade}"
+          f"   ({report.awarded:g} of {report.possible:g} points)", file=out)
+    print(f" {_rule(width)}", file=out)
+    for category in CATEGORIES:
+        value = report.category_score(category)
+        if value is None:
+            bar = "excluded"
+        else:
+            filled = int(round(value / 100 * 24))
+            bar = "#" * filled + "." * (24 - filled) + f" {value:3d}"
+        print(f" {CATEGORY_LABELS[category]:<24} {bar}", file=out)
+    print(f" {_rule(width)}", file=out)
+
+    counts = report.counts()
+    print(f" {counts[PASS]} pass   {counts[WARN]} warn   {counts[FAIL]} fail   {counts[SKIP]} skip"
+          + (f"   {report.excluded:g} points excluded" if report.excluded else ""), file=out)
+
+    failures = [f for f in report.findings if f.status in (FAIL, WARN)]
+    if failures:
+        print("", file=out)
+        print(" what to fix, in order", file=out)
+        for finding in failures[:8]:
+            mark = paint(STATUS_MARK[finding.status], colors[finding.status])
+            print(f"  [{mark}] {finding.title}", file=out)
+            if finding.fix:
+                print(f"         {finding.fix}", file=out)
+        if len(failures) > 8:
+            print(f"  ... {len(failures) - 8} more (see the report files)", file=out)
+    print("", file=out)
+
+
+# --------------------------------------------------------------------------
+# markdown
+# --------------------------------------------------------------------------
+def _status_cell(finding: Finding) -> str:
+    return {PASS: "pass", WARN: "warn", FAIL: "fail", SKIP: "skip"}.get(finding.status, "info")
+
+
+def markdown(report: AuditReport) -> str:
+    lines: List[str] = []
+    counts = report.counts()
+    lines.append(f"# AI-search readiness: {report.final_url or report.url}")
+    lines.append("")
+    lines.append(f"**Score** {report.score}/100 ({report.grade}) &nbsp;|&nbsp; "
+                 f"**Audited** {report.fetched_at} &nbsp;|&nbsp; "
+                 f"`{report.tool}` {report.version}")
+    lines.append("")
+    if report.excluded:
+        lines.append(f"> {report.excluded:g} of 100 points were excluded because the"
+                     f" corresponding resource could not be observed, so the score is a"
+                     f" ratio over {report.possible:g} observable points.")
+        lines.append("")
+    lines.append("| Area | Score | Weight |")
+    lines.append("| --- | ---: | ---: |")
+    for category in CATEGORIES:
+        value = report.category_score(category)
+        lines.append(f"| {CATEGORY_LABELS[category]} | "
+                     f"{'n/a' if value is None else str(value)} | "
+                     f"{sum(f.max_points for f in report.findings if f.category == category):g} |")
+    lines.append("")
+    lines.append(f"{counts[PASS]} pass · {counts[WARN]} warn · {counts[FAIL]} fail · {counts[SKIP]} skip")
+    lines.append("")
+
+    top = [f for f in report.findings if f.status in (FAIL, WARN)]
+    if top:
+        lines.append("## What to fix")
+        lines.append("")
+        for index, finding in enumerate(top, 1):
+            lines.append(f"{index}. **{finding.title}** · `{finding.id}` ({finding.severity})")
+            if finding.detail:
+                lines.append(f"   {finding.detail}")
+            if finding.fix:
+                lines.append(f"   *Fix:* {finding.fix}")
+        lines.append("")
+
+    lines.append("## All checks")
+    lines.append("")
+    lines.append("| Status | Check | Points | Result |")
+    lines.append("| --- | --- | ---: | --- |")
+    for finding in report.findings:
+        points = f"{finding.points:g}/{finding.max_points:g}" if finding.max_points else "-"
+        title = finding.title.replace("|", "\\|")
+        lines.append(f"| {_status_cell(finding)} | `{finding.id}` | {points} | {title} |")
+    lines.append("")
+    lines.append("<sub>Generated by geocheck-ci. Scores move when robots.txt, llms.txt, JSON-LD,"
+                 " metadata or server-rendered content change between runs.</sub>")
+    return "\n".join(lines) + "\n"
+
+
+# --------------------------------------------------------------------------
+# junit
+# --------------------------------------------------------------------------
+def junit(report: AuditReport, suite_name: str = "geocheck-ci") -> str:
+    counts = report.counts()
+    suite = ET.Element("testsuite", {
+        "name": suite_name,
+        "tests": str(len(report.findings)),
+        "failures": str(counts[FAIL]),
+        "errors": "0",
+        "skipped": str(counts[SKIP]),
+        "time": "0",
+        "timestamp": report.fetched_at,
+    })
+    properties = ET.SubElement(suite, "properties")
+    for key, value in (("score", str(report.score)), ("grade", report.grade),
+                       ("url", report.final_url or report.url), ("tool", report.tool),
+                       ("version", report.version)):
+        ET.SubElement(properties, "property", {"name": key, "value": value})
+
+    for finding in report.findings:
+        case = ET.SubElement(suite, "testcase", {
+            "classname": f"geocheck_ci.{finding.category}",
+            "name": finding.id,
+            "time": "0",
+        })
+        message = f"{finding.title}" + (f" - {finding.fix}" if finding.fix else "")
+        if finding.status == FAIL:
+            failure = ET.SubElement(case, "failure", {
+                "message": finding.title[:200],
+                "type": finding.severity,
+            })
+            failure.text = message
+        elif finding.status == SKIP:
+            ET.SubElement(case, "skipped", {"message": "not observable"})
+        elif finding.status == WARN:
+            ET.SubElement(case, "system-out").text = message
+        else:
+            ET.SubElement(case, "system-out").text = finding.detail or finding.title
+
+    tree = ET.ElementTree(suite)
+    ET.indent(tree, space="  ")
+    import io
+
+    buffer = io.StringIO()
+    tree.write(buffer, encoding="unicode", xml_declaration=True)
+    return buffer.getvalue()
+
+
+# --------------------------------------------------------------------------
+# sarif
+# --------------------------------------------------------------------------
+RULES: Dict[str, Dict[str, str]] = {
+    "robots.citation_agents": {
+        "name": "BlockedAiCrawler",
+        "short": "An answer-engine crawler is blocked by robots.txt",
+        "help": "Allow the agents that cite pages: OAI-SearchBot, ChatGPT-User, PerplexityBot, ClaudeBot, "
+                "Google-Extended, Bingbot, Applebot-Extended.",
+    },
+    "schema.jsonld": {
+        "name": "InvalidJsonLd",
+        "short": "JSON-LD does not parse",
+        "help": "One syntax error removes the whole block from the index. Parse every block in CI.",
+    },
+    "schema.organization": {
+        "name": "MissingPublisherEntity",
+        "short": "No Organization or WebSite entity",
+        "help": "Add an Organization/WebSite @graph so the page is attributable.",
+    },
+    "llms.missing": {
+        "name": "MissingLlmsTxt",
+        "short": "No llms.txt",
+        "help": "Publish /llms.txt with an H1, a summary and absolute links to citable pages.",
+    },
+    "llms.soft_404": {
+        "name": "Soft404",
+        "short": "llms.txt returns HTML",
+        "help": "Return 404 or the real text file; an HTML body at /llms.txt is a soft 404.",
+    },
+    "meta.canonical": {
+        "name": "CanonicalMismatch",
+        "short": "Canonical URL is missing or points elsewhere",
+        "help": "Emit an absolute canonical link matching the served URL.",
+    },
+    "meta.indexable": {
+        "name": "NoIndex",
+        "short": "Page is noindex",
+        "help": "Remove noindex or X-Robots-Tag: noindex from pages meant to be cited.",
+    },
+    "content.server_rendered": {
+        "name": "ClientRenderedOnly",
+        "short": "Content is not in the server HTML",
+        "help": "Render the article body on the server; crawlers that skip JavaScript see an empty shell.",
+    },
+    "sitemap.missing": {
+        "name": "MissingSitemap",
+        "short": "No sitemap.xml",
+        "help": "Publish /sitemap.xml and declare it in robots.txt.",
+    },
+}
+
+
+def sarif(report: AuditReport) -> str:
+    results = []
+    used = []
+    for finding in report.findings:
+        if finding.status not in (FAIL, WARN) or finding.max_points == 0 and finding.status == WARN:
+            continue
+        rule_id = finding.id if finding.id in RULES else finding.id.split(".")[0]
+        rule = RULES.get(rule_id, {})
+        if rule_id not in used:
+            used.append(rule_id)
+        results.append({
+            "ruleId": rule_id,
+            "level": "error" if finding.status == FAIL else "warning",
+            "message": {"text": finding.title + (f" {finding.fix}" if finding.fix else "")},
+            "properties": {"severity": finding.severity, "points": finding.points,
+                           "maxPoints": finding.max_points},
+            "locations": [{
+                "physicalLocation": {
+                    "artifactLocation": {"uri": report.final_url or report.url},
+                }
+            }],
+        })
+
+    rules = []
+    for rule_id in used:
+        meta = RULES.get(rule_id, {"name": rule_id, "short": rule_id, "help": ""})
+        rules.append({
+            "id": rule_id,
+            "name": meta.get("name", rule_id),
+            "shortDescription": {"text": meta.get("short", rule_id)},
+            "help": {"text": meta.get("help", "")},
+            "defaultConfiguration": {"level": "error"},
+        })
+
+    document = {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {"driver": {
+                "name": report.tool,
+                "version": report.version,
+                "informationUri": "https://whdgus1021-png.github.io/geocheck-ci/",
+                "rules": rules,
+            }},
+            "results": results,
+            "properties": {"score": report.score, "grade": report.grade},
+        }],
+    }
+    return json.dumps(document, indent=2, ensure_ascii=False)
+
+
+# --------------------------------------------------------------------------
+# json
+# --------------------------------------------------------------------------
+def to_json(report: AuditReport) -> str:
+    return json.dumps(report.to_dict(), indent=2, ensure_ascii=False)
+
+
+def write(path: str, content: str) -> None:
+    if path == "-":
+        sys.stdout.write(content)
+        return
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(content)
+        if not content.endswith("\n"):
+            handle.write("\n")

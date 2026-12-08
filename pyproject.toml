@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "geocheck-ci"
+version = "1.0.0"
+description = "AI-search readiness regression tests for CI pipelines. Audits robots.txt, llms.txt, JSON-LD and server-rendered content, then fails the build when visibility regresses."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "OpsStack Lab", email = "opsstacklab@users.noreply.github.com" }]
+keywords = ["geo", "aeo", "llms-txt", "json-ld", "ci", "github-actions", "seo", "ai-search"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Internet :: WWW/HTTP :: Site Management",
+]
+
+[project.urls]
+Homepage = "https://whdgus1021-png.github.io/geocheck-ci/"
+Documentation = "https://github.com/whdgus1021-png/geocheck-ci/tree/main/docs"
+Changelog = "https://github.com/whdgus1021-png/geocheck-ci/blob/main/CHANGELOG.md"
+
+[project.scripts]
+geocheck-ci = "geocheck_ci.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+geocheck_ci = ["data/*.json"]
