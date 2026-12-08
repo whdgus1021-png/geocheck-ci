@@ -1,11 +1,24 @@
 # geocheck-ci
 
+[![test](https://github.com/whdgus1021-png/geocheck-ci/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/whdgus1021-png/geocheck-ci/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-1f7a55.svg)](LICENSE)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-1f7a55.svg)](pyproject.toml)
+[![checks](https://img.shields.io/badge/checks-20%20in%205%20areas-1f7a55.svg)](#what-it-checks)
+[![landing](https://img.shields.io/badge/live%20page-whdgus1021--png.github.io%2Fgeocheck--ci-1f7a55.svg)](https://whdgus1021-png.github.io/geocheck-ci/)
+
 **AI-search readiness as a test you can run in CI.**
 
 Every deploy can quietly break the things answer engines need: a `robots.txt` rule that blocks
 PerplexityBot, a template change that stopped emitting JSON-LD, a framework upgrade that moved the
 article behind JavaScript. `geocheck-ci` audits a live URL against those failure modes, scores it out
 of 100, and fails the build when the score regresses.
+
+- **30-second start** — [`pipx run` one line](#quickstart), or [four lines in a workflow](#use-in-ci).
+- **Honest scoring** — a check that could not be observed is removed from the denominator, never counted as a pass.
+- **Free and MIT** — 20 checks, four report formats, GitHub Action with annotations. Pro and Team add the parts a team needs after the first URL.
+- **The same audit, three ways** — [CLI](#quickstart) · [GitHub Action](#use-in-ci) · [browser page](https://whdgus1021-png.github.io/geo-check/)
+
+## Quickstart
 
 ```bash
 pipx run --spec git+https://github.com/whdgus1021-png/geocheck-ci geocheck-ci audit https://example.com/pricing
@@ -166,7 +179,47 @@ site and keep it running:
 - **`html`** — single-file HTML report for clients and stakeholders
 - **`badge`** — SVG score badge for the README
 
-<https://whdgus7.gumroad.com/l/geocheck-ci-pro>
+| | Free | Pro | Team |
+| --- | --- | --- | --- |
+| Price | $0, MIT | **$19/mo** or $190/yr | **$49/mo** or $490/yr |
+| Audit one URL, 4 report formats | Yes | Yes | Yes |
+| Score gate and severity gate | Yes | Yes | Yes |
+| Baseline diff (`compare`) | — | Yes | Yes |
+| Competitor gap table (`competitors`) | — | Yes | Yes |
+| Generated fix files (`fixpack`) | — | Yes | Yes |
+| Licence | — | one developer, own and client work | whole organisation, every machine |
+| Weekly report job template | — | — | Yes |
+
+<https://whdgus7.gumroad.com/l/geocheck-ci-pro> · both tiers ship the same files; you get the update
+channel and the licence terms. Cancel any time and the version you have keeps working.
+
+## Output you can hand to someone
+
+Console, Markdown for a PR comment, JUnit for the test panel, SARIF for code scanning, and JSON for
+the next run's baseline:
+
+```bash
+geocheck-ci audit https://example.com \
+  --markdown out/geocheck.md --sarif out/geocheck.sarif --out-dir out/
+```
+
+```markdown
+# AI-search readiness: https://example.com
+
+**Score** 38/100 (F) | **Audited** 2026-12-08T14:17:36+00:00 | `geocheck-ci` 1.0.0
+
+| Area | Score | Weight |
+| --- | ---: | ---: |
+| AI crawler access | 100 | 25 |
+| Discovery files | 0 | 16 |
+| Structured data | 0 | 25 |
+
+4 pass · 6 warn · 8 fail · 3 skip
+
+## What to fix
+1. **No llms.txt** · `llms.missing` (major)
+   *Fix:* Publish /llms.txt: H1, one-line blockquote summary, then sections of links.
+```
 
 ## Development
 
@@ -199,3 +252,10 @@ MIT. See [LICENSE](LICENSE).
 
 Built and maintained by OpsStack Lab. The same checks run on this project's own site every Monday —
 a tool that scores other pages and not its own is a demo, not a tool.
+
+### Also from OpsStack Lab
+
+- [GEO Check](https://whdgus1021-png.github.io/geo-check/) — the same signals scored in a browser tab, free, with a competitor head-to-head and copy-ready patches.
+- [GEO Fix Kit](https://whdgus7.gumroad.com/l/geo-fix-kit) — llms.txt, robots and JSON-LD generated for a whole sitemap, offline (one-time $29).
+- [OpsStack Guide](https://whdgus1021-png.github.io/opsstack-guide/) — what Make, Zapier, n8n, HubSpot and monday actually cost at your plan limit, with ROI and TCO calculators.
+- [PyoHanjang](https://addons.mozilla.org/addon/%ED%91%9C%ED%95%9C%EC%9E%A5-%EC%9B%B9-%ED%91%9C%EB%A5%BC-%EC%97%91%EC%85%80%EB%A1%9C/) — a browser add-on that turns a web table into Excel with merged cells intact.
