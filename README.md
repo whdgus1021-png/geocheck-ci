@@ -177,7 +177,8 @@ python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
 The suite runs offline: a fake fetcher and a local `http.server` cover parsing, scoring, reports and
-the CLI end to end. CI matrix: Python 3.9 through 3.13.
+the CLI end to end. CI matrix: Python 3.10 through 3.13 (3.9 is supported but no longer on
+`ubuntu-latest`).
 
 ```
 src/geocheck_ci/
