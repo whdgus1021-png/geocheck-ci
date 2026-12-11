@@ -17,6 +17,7 @@ of 100, and fails the build when the score regresses.
 - **Honest scoring** — a check that could not be observed is removed from the denominator, never counted as a pass.
 - **Free and MIT** — 23 checks, four report formats, GitHub Action with annotations. Pro and Team add the parts a team needs after the first URL.
 - **The same audit, four ways** — [CLI](#quickstart) · [GitHub Action](#use-in-ci) · [browser page](https://whdgus1021-png.github.io/geo-check/) · [agent skill (free, Agensi)](https://www.agensi.io/skills/geocheck-ai-search-readiness-audit)
+- **In the toolbar instead** — the same checks as a free add-on for the tab you are on, from [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/dobpeefdbbplifoljicmmmpglhnlimgc) or [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/geocheck-inspector/): active tab only, no host permissions, nothing collected.
 - **Ask your agent instead of typing it** — if you already work in Claude Code, Codex or Cursor, install the free [GEOCheck — AI Search Readiness Audit](https://www.agensi.io/skills/geocheck-ai-search-readiness-audit) skill and ask it to audit a URL; the report comes back in the same five areas.
 
 ## Quickstart
